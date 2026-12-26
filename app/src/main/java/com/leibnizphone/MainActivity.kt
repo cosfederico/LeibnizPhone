@@ -13,27 +13,36 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.PhoneCallback
-import androidx.compose.material.icons.filled.Dialpad
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -42,6 +51,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -53,14 +63,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -182,9 +200,12 @@ fun PhoneTheme(content: @Composable () -> Unit) {
     )
     // Natural line heights, so spacing matches the measured layout instead of M3's fixed 24sp lines.
     val typography = Typography().run {
-        copy(bodyLarge = bodyLarge.copy(lineHeight = TextUnit.Unspecified), labelLarge = labelLarge.copy(lineHeight = TextUnit.Unspecified))
+        fun TextStyle.phone() = copy(fontFamily = PhoneFont, lineHeight = TextUnit.Unspecified, letterSpacing = 0.sp)
+        copy(bodyLarge = bodyLarge.phone(), labelLarge = labelLarge.phone())
     }
-    MaterialTheme(colorScheme = colors, typography = typography, content = content)
+    MaterialTheme(colorScheme = colors, typography = typography) {
+        CompositionLocalProvider(LocalIndication provides FlatHighlight(colors.onSurface), content = content)
+    }
 }
 
 enum class Screen {
@@ -201,6 +222,8 @@ class Nav(
     val dial: (String, Boolean) -> Boolean,
     val video: (String) -> Unit,
     val reload: () -> Unit,
+    /** Fires when the tab already on screen is tapped again. */
+    val toTop: SharedFlow<Unit>,
 )
 
 @Composable
@@ -237,66 +260,118 @@ fun App(
         stack = arrayListOf()
         onRequestTaken()
     }
-    BackHandler(stack.isNotEmpty() || tab != Screen.Keypad) {
-        if (stack.isNotEmpty()) stack = ArrayList(stack.dropLast(1)) else tab = Screen.Keypad
+    fun back() {
+        // Forgets the page, so that it starts clean the next time it's opened.
+        stack.lastOrNull()?.let { saved.removeState(pageKey(stack)) }
+        stack = ArrayList(stack.dropLast(1))
     }
+    BackHandler(stack.isNotEmpty() || tab != Screen.Keypad) { if (stack.isNotEmpty()) back() else tab = Screen.Keypad }
 
+    val toTop = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
     val nav = remember(dial, video, reload) {
-        Nav({ screen, arg -> stack = ArrayList(stack + "$screen/$arg") }, { stack = ArrayList(stack.dropLast(1)) }, dial, video, reload)
+        Nav({ screen, arg -> "$screen/$arg".let { if (it != stack.lastOrNull()) stack = ArrayList(stack + it) } }, ::back, dial, video, reload, toTop)
     }
-    val top = stack.lastOrNull()
-    val screen = top?.let { Screen.valueOf(it.substringBefore('/')) } ?: tab
-    val arg = top?.substringAfter('/').orEmpty()
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.systemBarsPadding()) {
-            Box(Modifier.weight(1f)) {
-                // Keeps scroll position and input of a screen while another one covers it.
-                saved.SaveableStateProvider(if (top == null) tab.name else "${stack.size}:$top") {
-                    when (screen) {
-                        Screen.Keypad -> DialerScreen(number, contacts, calls, stores, nav)
-                        Screen.Recents -> RecentsScreen(calls, stores, nav)
-                        Screen.Contacts -> ContactsScreen(people, contacts, profile, duplicates, stores, nav)
-                        Screen.Search -> SearchScreen(people, contacts, calls, stores, nav)
-                        Screen.SearchSettings -> SearchSettingsScreen(stores, nav)
-                        Screen.Settings -> SettingsScreen(stores, nav, resumes, requestRole)
-                        Screen.Person -> PersonScreen(arg, resumes, calls, stores, nav)
-                        Screen.CallInfo -> CallInfoScreen(arg, calls, stores, nav)
-                        Screen.SpeedDial -> SpeedDialScreen(arg, contacts, stores, nav)
-                        Screen.Blocked -> BlockedScreen(stores, nav)
-                        Screen.QuickReplies -> QuickRepliesScreen(stores, nav)
-                        Screen.Tags -> TagsScreen(stores, nav)
-                        Screen.ContactSettings -> ContactSettingsScreen(people, stores, nav)
-                        Screen.Trash -> TrashScreen(nav)
-                        Screen.Duplicates -> DuplicatesScreen(people, contacts, nav)
-                        Screen.Groups -> GroupsScreen(resumes, nav)
-                        Screen.Group -> GroupScreen(arg, resumes, people, contacts, nav)
-                        Screen.Favorites -> FavoritesPicker(people, nav)
-                        Screen.GroupMembers -> GroupMembersPicker(arg, people, nav)
+        AnimatedContent(
+            stack, Modifier.fillMaxSize(), contentKey = ::pageKey,
+            // A new page comes in from the right, over the old one moving away more slowly; going back is the reverse.
+            transitionSpec = {
+                val time = tween<IntOffset>(400, easing = PageEasing)
+                val shade = tween<Float>(400, easing = PageEasing)
+                val transform = if (targetState.size > initialState.size)
+                    slideInHorizontally(time) { it } togetherWith slideOutHorizontally(time) { -it * 3 / 10 } + fadeOut(shade, 0.8f)
+                else slideInHorizontally(time) { -it * 3 / 10 } + fadeIn(shade, 0.8f) togetherWith slideOutHorizontally(time) { it }
+                transform.apply { targetContentZIndex = targetState.size.toFloat() } using null
+            },
+        ) { pages ->
+            Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).systemBarsPadding()) {
+                val top = pages.lastOrNull()
+                val arg = top?.substringAfter('/').orEmpty()
+                Box(Modifier.weight(1f)) {
+                    // Keeps scroll position and input of a screen while another one covers it.
+                    saved.SaveableStateProvider(if (top == null) tab.name else pageKey(pages)) {
+                        when (top?.let { Screen.valueOf(it.substringBefore('/')) } ?: tab) {
+                            Screen.Keypad -> DialerScreen(number, contacts, calls, stores, nav)
+                            Screen.Recents -> RecentsScreen(calls, contacts, stores, nav)
+                            Screen.Contacts -> ContactsScreen(people, contacts, profile, duplicates, stores, nav)
+                            Screen.Search -> SearchScreen(people, contacts, calls, stores, nav)
+                            Screen.SearchSettings -> SearchSettingsScreen(stores, nav)
+                            Screen.Settings -> SettingsScreen(stores, nav, resumes, requestRole)
+                            Screen.Person -> PersonScreen(arg, resumes, calls, stores, nav)
+                            Screen.CallInfo -> CallInfoScreen(arg, calls, stores, nav)
+                            Screen.SpeedDial -> SpeedDialScreen(arg, contacts, stores, nav)
+                            Screen.Blocked -> BlockedScreen(stores, nav)
+                            Screen.QuickReplies -> QuickRepliesScreen(stores, nav)
+                            Screen.Tags -> TagsScreen(stores, nav)
+                            Screen.ContactSettings -> ContactSettingsScreen(people, stores, nav)
+                            Screen.Trash -> TrashScreen(nav)
+                            Screen.Duplicates -> DuplicatesScreen(people, contacts, nav)
+                            Screen.Groups -> GroupsScreen(resumes, nav)
+                            Screen.Group -> GroupScreen(arg, resumes, people, contacts, nav)
+                            Screen.Favorites -> FavoritesPicker(people, nav)
+                            Screen.GroupMembers -> GroupMembersPicker(arg, people, nav)
+                        }
                     }
                 }
-            }
-            // Like the stock app, the tabs give way to the number being typed.
-            if (top == null) Row(Modifier.fillMaxWidth().height(56.dp)) {
-                if (tab != Screen.Keypad || number.text.isEmpty()) for ((target, icon, label) in listOf(
-                    Triple(Screen.Keypad, Icons.Filled.Dialpad, R.string.keypad),
-                    Triple(Screen.Recents, Icons.AutoMirrored.Outlined.PhoneCallback, R.string.recents),
-                    Triple(Screen.Contacts, if (tab == Screen.Contacts) Icons.Filled.Person else Icons.Outlined.Person, R.string.contacts),
-                )) NavItem(icon, stringResource(label), tab == target) { tab = target }
+                // Like the stock app, the tabs give way to the number being typed.
+                if (top == null) Box(Modifier.fillMaxWidth().height(56.dp)) {
+                    KeypadFade(tab != Screen.Keypad || number.text.isEmpty()) {
+                        Row(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                            for ((target, icon, label) in listOf(
+                                Triple(Screen.Keypad, R.drawable.ic_tab_keypad, R.string.keypad),
+                                Triple(Screen.Recents, if (tab == Screen.Recents) R.drawable.ic_tab_recents_on else R.drawable.ic_tab_recents, R.string.recents),
+                                Triple(Screen.Contacts, if (tab == Screen.Contacts) R.drawable.ic_tab_contacts_on else R.drawable.ic_tab_contacts, R.string.contacts),
+                            )) NavItem(icon(icon), stringResource(label), tab == target) { if (tab == target) toTop.tryEmit(Unit) else tab = target }
+                        }
+                    }
+                }
             }
         }
     }
 }
 
+private val PageEasing = CubicBezierEasing(0.22f, 0.25f, 0f, 1f)
+
+private fun pageKey(stack: List<String>) = if (stack.isEmpty()) "tabs" else "${stack.size}:${stack.last()}"
+
+/** What appears and goes away around the keypad as a number is typed. */
+@Composable
+fun KeypadFade(visible: Boolean, content: @Composable () -> Unit) =
+    AnimatedVisibility(visible, enter = fadeIn(tween(500)), exit = fadeOut(tween(500))) { content() }
+
 @Composable
 private fun RowScope.NavItem(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
     val color = if (selected) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant
-    Column(
-        Modifier.weight(1f).fillMaxHeight().clickable(onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+    val touches = remember { MutableInteractionSource() }
+    val light = remember { Animatable(0f) }
+    val scale = remember { Animatable(1f) }
+    LaunchedEffect(touches) {
+        touches.interactions.filterIsInstance<PressInteraction>().collectLatest {
+            if (it is PressInteraction.Press) {
+                launch { scale.snapTo(0.86f); scale.animateTo(1f, tween(220)) }
+                light.animateTo(1f, tween(130))
+            } else {
+                // A quick tap still grows to full size before fading.
+                launch { scale.animateTo(1f, tween(180)) }
+                light.animateTo(1f, tween(90))
+                light.animateTo(0f, tween(350))
+            }
+        }
+    }
+    val pill = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.165f)
+    Box(
+        Modifier.weight(1f).fillMaxHeight().selectable(selected, touches, indication = null, role = Role.Tab, onClick = onClick),
+        contentAlignment = Alignment.TopCenter,
     ) {
-        Icon(icon, null, Modifier.size(21.dp), tint = color)
-        Spacer(Modifier.height(3.dp))
-        Text(label, color = color, fontSize = 12.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+        // Heights measured on the stock app.
+        Box(
+            Modifier.padding(top = 2.dp).fillMaxWidth().height(48.dp).graphicsLayer {
+                alpha = light.value
+                scaleX = scale.value
+                scaleY = scale.value
+            }.background(pill, RoundedCornerShape(13.dp))
+        )
+        Icon(icon, null, Modifier.padding(top = 5.9.dp), tint = color)
+        Text(label, Modifier.baselineAt(41.4.dp), color = color, fontSize = 12.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
     }
 }

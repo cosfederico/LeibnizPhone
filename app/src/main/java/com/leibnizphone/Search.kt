@@ -79,7 +79,7 @@ fun SearchScreen(people: List<Person>, contacts: List<Contact>, calls: List<Call
             BasicTextField(
                 query, { query = it },
                 Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = label },
-                textStyle = TextStyle(color = MaterialTheme.colorScheme.onBackground, fontSize = 21.sp, fontWeight = FontWeight.Bold),
+                textStyle = TextStyle(color = MaterialTheme.colorScheme.onBackground, fontSize = 21.sp, fontWeight = FontWeight.Bold, fontFamily = PhoneFont),
                 singleLine = true,
                 cursorBrush = SolidColor(Green),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),

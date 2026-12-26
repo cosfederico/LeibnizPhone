@@ -1,6 +1,6 @@
 # LeibnizPhone
 
-An Android phone and contacts app where you call people by typing their **name as digits**, using the Leibniz phonetic system read with Italian pronunciation. The interface follows Samsung's One UI phone app and is in Italian.
+An Android phone and contacts app where you call people by typing their **name as digits**, using the Leibniz phonetic system read with Italian pronunciation. The interface follows Samsung's One UI phone app and is available in English, Italian, Spanish, French and German.
 
 ## How it works
 
@@ -30,7 +30,7 @@ By default, numbers saved in the contacts can **only** be called this way, so yo
 
 Needs Android 10 or later. Download the APK from the [latest release](https://github.com/cosfederico/LeibnizPhone/releases/latest) and open it on the phone.
 
-To get the call screens: ⋮ → Impostazioni → App Telefono predefinita.
+To get the call screens: ⋮ → Settings → Default phone app.
 
 ## Build
 

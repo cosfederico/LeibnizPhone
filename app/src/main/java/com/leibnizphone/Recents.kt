@@ -6,10 +6,7 @@ import android.provider.CallLog.Calls
 import android.telecom.TelecomManager
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,7 +20,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PhoneCallback
 import androidx.compose.material.icons.automirrored.filled.PhoneForwarded
 import androidx.compose.material.icons.automirrored.filled.PhoneMissed
-import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PhoneDisabled
@@ -31,7 +27,6 @@ import androidx.compose.material.icons.automirrored.filled.Message
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -41,6 +36,7 @@ import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,7 +44,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -59,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Date
+import java.util.Locale
 
 enum class Filter(val label: Int, val type: Int?) {
     All(R.string.filter_all, null),
@@ -78,13 +76,13 @@ private fun group(calls: List<Call>): List<List<Call>> = buildList<MutableList<C
 }
 
 @Composable
-fun RecentsScreen(calls: List<Call>, stores: Stores, nav: Nav) {
+fun RecentsScreen(calls: List<Call>, contacts: List<Contact>, stores: Stores, nav: Nav) {
     val context = LocalContext.current
     var filter by rememberSaveable { mutableStateOf(Filter.All) }
     var showFilter by remember { mutableStateOf(false) }
     var showDuration by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
-    var expanded by remember { mutableStateOf<Long?>(null) }
+    var expanded by rememberSaveable { mutableStateOf<Long?>(null) }
     // Ids of the calls picked for deletion; null outside selection mode.
     var selected by remember { mutableStateOf<Set<Long>?>(null) }
     val hideBlocked = stores.settings.flag("hide_blocked", false)
@@ -101,6 +99,7 @@ fun RecentsScreen(calls: List<Call>, stores: Stores, nav: Nav) {
     }
     val time = remember(context) { DateFormat.getTimeFormat(context) }
     val list = rememberLazyListState()
+    val byNumber = remember(contacts) { contacts.associateBy { numberKey(it.number) } }
     BackHandler(selected != null) { selected = null }
     LaunchedEffect(calls) {
         // Seeing the list clears the missed call notification, which only the default phone app may do.
@@ -120,10 +119,11 @@ fun RecentsScreen(calls: List<Call>, stores: Stores, nav: Nav) {
                 R.string.settings to { nav.go(Screen.Settings, "") },
             ),
             icons = {
-                TopIcon(Icons.AutoMirrored.Filled.Sort, stringResource(R.string.filter_calls), Modifier.padding(end = 5.dp)) { showFilter = true }
-                TopIcon(Icons.Outlined.Search, stringResource(R.string.search)) { nav.go(Screen.Search, "") }
+                TopIcon(icon(R.drawable.ic_filter), stringResource(R.string.filter_calls)) { showFilter = true }
+                TopIcon(icon(R.drawable.ic_search), stringResource(R.string.search)) { nav.go(Screen.Search, "") }
             },
             label = label,
+            toTop = nav.toTop,
             modifier = Modifier.weight(1f),
             scroller = { visible, onDrag -> ScrollMark(list, visible, label, onDrag) },
         ) {
@@ -139,17 +139,12 @@ fun RecentsScreen(calls: List<Call>, stores: Stores, nav: Nav) {
                 val ids = remember(group) { group.map { it.id }.toSet() }
                 val picked = selected?.containsAll(ids)
                 fun toggle() { selected = selected.orEmpty().let { if (it.containsAll(ids)) it - ids else it + ids } }
-                Column(
-                    Modifier.padding(horizontal = 10.dp).clip(cardShape(first, rows.getOrNull(i + 1)?.second == null))
-                        .background(MaterialTheme.colorScheme.surface),
-                ) {
-                    if (!first) RowDivider(54.dp)
-                    CallRow(
-                        group, stores, time, expanded == id && picked == null, picked,
-                        onClick = { if (picked != null) toggle() else expanded = if (expanded == id) null else id },
-                        onLongClick = ::toggle, nav,
-                    )
-                }
+                CallRow(
+                    group, byNumber[numberKey(group.first().number)], stores, time, expanded == id && picked == null, picked,
+                    first, last = rows.getOrNull(i + 1)?.second == null, afterOpen = expanded != null && rows[i - 1].second?.first()?.id == expanded,
+                    onClick = { if (picked != null) toggle() else expanded = if (expanded == id) null else id },
+                    onLongClick = ::toggle, nav,
+                )
             }
             item { Box(Modifier.height(16.dp)) }
         }
@@ -253,7 +248,9 @@ fun dayLabel(context: Context, day: LocalDate): String {
     return when (day) {
         today -> context.getString(R.string.today)
         today.minusDays(1) -> context.getString(R.string.yesterday)
-        else -> day.format(DateTimeFormatter.ofPattern(if (day.year == today.year) "EEEE d MMMM" else "EEEE d MMMM yyyy"))
+        else -> day.format(DateTimeFormatter.ofPattern(
+            DateFormat.getBestDateTimePattern(Locale.getDefault(), if (day.year == today.year) "EEEEdMMMM" else "EEEEdMMMMyyyy")
+        ))
             .split(' ').joinToString(" ") { word -> word.replaceFirstChar { it.titlecase() } }
     }
 }
@@ -272,40 +269,73 @@ private fun CallIcon(type: Int) {
 /** [picked] is null outside selection mode. */
 @Composable
 private fun CallRow(
-    group: List<Call>, stores: Stores, time: java.text.DateFormat, expanded: Boolean, picked: Boolean?, onClick: () -> Unit, onLongClick: () -> Unit, nav: Nav,
+    group: List<Call>, contact: Contact?, stores: Stores, time: java.text.DateFormat, open: Boolean, picked: Boolean?,
+    first: Boolean, last: Boolean, afterOpen: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, nav: Nav,
 ) {
     val call = group.first()
     val context = LocalContext.current
-    val grey = MaterialTheme.colorScheme.onSurfaceVariant
     var addTo by remember { mutableStateOf(false) }
-    val title = call.name ?: if (call.number.isBlank()) stringResource(R.string.private_number) else stores.tag(call.number) ?: remember(call.number) { formatNumber(call.number) }
-    Column(Modifier.fillMaxWidth().combinedClickable(onLongClick = onLongClick, onClick = onClick)) {
-        Row(Modifier.fillMaxWidth().height(55.dp).padding(start = 18.dp, end = 19.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (picked != null) Checkbox(picked, null) else CallIcon(call.type)
-            Text(
-                if (group.size > 1) "$title (${group.size})" else title,
-                Modifier.weight(1f).padding(start = 15.dp, end = 12.dp),
-                fontSize = 17.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(remember(call.date) { time.format(Date(call.date)) }, fontSize = 14.sp, color = grey)
-        }
-        if (expanded && call.number.isNotBlank()) Row(
-            Modifier.padding(start = 53.dp, bottom = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            RoundAction(Icons.Filled.Call, stringResource(R.string.call), Green) { nav.dial(call.number, false) }
-            RoundAction(Icons.AutoMirrored.Filled.Message, stringResource(R.string.message), Color(0xFF3E7BFA)) { sendMessage(context, call.number) }
-            RoundAction(Icons.Filled.Videocam, stringResource(R.string.video_call), Color(0xFFE0A100)) { nav.video(call.number) }
-            if (call.name == null) RoundAction(Icons.Filled.PersonAdd, stringResource(R.string.add_contact), grey) { addTo = true }
-            RoundAction(Icons.Outlined.Info, stringResource(R.string.info), grey) {
-                val contact = savedPath(context, call.number)
-                if (contact != null) nav.go(Screen.Person, contact) else nav.go(Screen.CallInfo, call.number)
+    val number = remember(call.number) { formatNumber(call.number) }
+    val title = call.name ?: if (call.number.isBlank()) stringResource(R.string.private_number) else stores.tag(call.number) ?: number
+    val hour = remember(call.date) { time.format(Date(call.date)) }
+    val reachable = call.number.isNotBlank()
+    PreviewRow(
+        if (group.size > 1) "$title (${group.size})" else title,
+        open, first, last, afterOpen, height = 55.dp, titleStart = 53.dp, openTitleStart = 22.dp,
+        onCall = { nav.dial(call.number, false) }.takeIf { reachable && picked == null },
+        onMessage = { sendMessage(context, call.number); true }.takeIf { reachable && picked == null },
+        onClick = onClick, onLongClick = onLongClick,
+        leading = { progress ->
+            Box(Modifier.padding(start = 18.dp).graphicsLayer { alpha = 1 - progress() }) {
+                if (picked != null) Checkbox(picked, null) else CallIcon(call.type)
             }
+        },
+        trailing = { progress ->
+            Text(hour, Modifier.graphicsLayer { alpha = 1 - 2 * progress() }, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val shown by remember { derivedStateOf { progress() > 0f } }
+            if (open || shown) Box(Modifier.graphicsLayer {
+                alpha = progress()
+                scaleX = 0.4f + 0.6f * progress()
+                scaleY = scaleX
+            }) { Avatar(title, contact?.photo, 44.dp) }
+        },
+    ) { line ->
+        if (reachable && title != number) PreviewText(listOfNotNull(contact?.label, number).joinToString(" "), 22.dp, line(0), strong = true)
+        val kind = stringResource(
+            when (call.type) {
+                Calls.OUTGOING_TYPE -> R.string.outgoing_call
+                Calls.MISSED_TYPE -> R.string.missed_call
+                Calls.REJECTED_TYPE -> R.string.rejected_call
+                Calls.BLOCKED_TYPE -> R.string.filter_blocked
+                else -> R.string.incoming_call
+            }
+        )
+        val talked = call.type == Calls.OUTGOING_TYPE || call.type == Calls.INCOMING_TYPE
+        PreviewText(if (talked) "$kind, ${spoken(context, call.duration)}" else kind, 22.dp, line(1))
+        PreviewText(hour, 22.dp, line(2))
+        PreviewActions(
+            line(3), onCall = { nav.dial(call.number, false); Unit }.takeIf { reachable },
+            onMessage = { sendMessage(context, call.number) }, onVideo = { nav.video(call.number) },
+            onInfo = {
+                val path = savedPath(context, call.number)
+                if (path != null) nav.go(Screen.Person, path) else nav.go(Screen.CallInfo, call.number)
+            },
+        ) {
+            if (call.name == null && reachable) PreviewButton(
+                rememberVectorPainter(Icons.Filled.PersonAdd), R.string.add_contact, MaterialTheme.colorScheme.outline, 23.dp,
+            ) { addTo = true }
         }
     }
     if (addTo) AddContactDialog(call.number) { addTo = false }
+}
+
+/** "1 ora 2 minuti 5 secondi"; the hours only when there are any. */
+private fun spoken(context: Context, seconds: Long): String {
+    fun part(unit: Int, count: Long) = context.resources.getQuantityString(unit, count.toInt(), count.toInt())
+    return listOfNotNull(
+        if (seconds >= 3600) part(R.plurals.hours, seconds / 3600) else null,
+        part(R.plurals.minutes, seconds / 60 % 60), part(R.plurals.seconds, seconds % 60),
+    ).joinToString(" ")
 }
 
 /** Radio choices with a split Annulla | OK footer. */

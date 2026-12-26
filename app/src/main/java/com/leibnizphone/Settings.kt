@@ -14,7 +14,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -106,7 +105,7 @@ fun SpeedDialScreen(assign: String, contacts: List<Contact>, stores: Stores, nav
     }
     val pick = rememberNumberPicker(::save)
     val names = remember(contacts) { contacts.associate { numberKey(it.number) to it.name } }
-    Page(stringResource(R.string.speed_dial), nav.back, { TopIcon(Icons.Outlined.Add, stringResource(R.string.add)) { askSlot = true } }) {
+    Page(stringResource(R.string.speed_dial), nav.back, { TopIcon(icon(R.drawable.ic_add), stringResource(R.string.add)) { askSlot = true } }) {
         Text(
             stringResource(R.string.speed_dial_summary), Modifier.padding(horizontal = 28.dp).padding(bottom = 12.dp),
             fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -201,7 +200,7 @@ fun QuickRepliesScreen(stores: Stores, nav: Nav) {
     // Index being edited; the size of the list adds a new one.
     var edit by remember { mutableStateOf<Int?>(null) }
     fun save(list: List<String>) { stores.settings["quick_replies"] = list.joinToString("\n") }
-    Page(stringResource(R.string.quick_replies), nav.back, { TopIcon(Icons.Outlined.Add, stringResource(R.string.add)) { edit = replies.size } }) {
+    Page(stringResource(R.string.quick_replies), nav.back, { TopIcon(icon(R.drawable.ic_add), stringResource(R.string.add)) { edit = replies.size } }) {
         Section {
             replies.forEachIndexed { i, reply ->
                 if (i > 0) RowDivider()

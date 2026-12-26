@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -101,6 +102,7 @@ fun HeaderList(
     icons: @Composable () -> Unit,
     /** What the pill at the top says about the first visible item, given its index. */
     label: (Int) -> String,
+    toTop: SharedFlow<Unit>,
     modifier: Modifier = Modifier,
     /** Drawn over the list; gets whether the list moved recently. */
     scroller: @Composable BoxScope.(visible: Boolean, onDrag: (Boolean) -> Unit) -> Unit,
@@ -113,6 +115,7 @@ fun HeaderList(
     val active by rememberLinger { list.isScrollInProgress || dragging }
     val folded by remember(list, travel) { derivedStateOf { offset() >= travel } }
 
+    LaunchedEffect(list, toTop) { toTop.collect { launch { list.animateScrollToItem(0) } } }
     // Never rests half folded.
     LaunchedEffect(list, travel) {
         snapshotFlow { list.isScrollInProgress }.collect { moving ->

@@ -27,8 +27,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -63,12 +61,18 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,16 +83,32 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 // Building blocks shared by every screen, drawn after One UI.
 
+/** The font of One UI on the phones that have it, so that text has the size and shape of the stock apps. */
+val PhoneFont: FontFamily = File("/system/fonts/OneUISans-VF.ttf").let { file ->
+    if (!file.canRead()) FontFamily.Default
+    else FontFamily(listOf(400, 500, 600, 700).map { Font(file, FontWeight(it), variationSettings = FontVariation.Settings(FontVariation.weight(it))) })
+}
+
+/** Puts the baseline of a text [y] below the top of its place, whatever the font's own margins. */
+fun Modifier.baselineAt(y: Dp) = layout { measurable, constraints ->
+    val text = measurable.measure(constraints)
+    layout(text.width, 0) { text.place(0, y.roundToPx() - text[FirstBaseline]) }
+}
+
+@Composable
+fun icon(id: Int): ImageVector = ImageVector.vectorResource(id)
+
 /** Compact toolbar icon: the stock app packs them ~36dp apart. */
 @Composable
-fun TopIcon(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun TopIcon(icon: ImageVector, label: String, modifier: Modifier = Modifier, width: Dp = 40.6.dp, onClick: () -> Unit) {
     Box(
-        modifier.size(40.dp, 48.dp).clickable(
+        modifier.size(width, 48.dp).clickable(
             interactionSource = null,
             indication = ripple(bounded = false, radius = 20.dp),
             onClick = onClick,
@@ -117,7 +137,7 @@ private fun DottedLine() {
 fun OverflowMenu(items: List<Pair<Int, () -> Unit>>) {
     var open by remember { mutableStateOf(false) }
     Box {
-        TopIcon(Icons.Filled.MoreVert, stringResource(R.string.more)) { open = true }
+        TopIcon(icon(R.drawable.ic_more), stringResource(R.string.more), width = 30.6.dp) { open = true }
         DropdownMenu(
             open, { open = false },
             offset = DpOffset(9.dp, (-56).dp),
@@ -143,7 +163,7 @@ fun TopActions(
     icons: @Composable () -> Unit = {},
 ) {
     Row(
-        modifier.fillMaxWidth().padding(top = 12.dp, end = 19.dp).height(56.dp),
+        modifier.fillMaxWidth().padding(top = 11.8.dp, end = 21.5.dp).height(56.dp),
         horizontalArrangement = Arrangement.End,
         verticalAlignment = Alignment.CenterVertically,
     ) {

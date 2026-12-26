@@ -28,10 +28,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Link
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.StarOutline
@@ -52,6 +50,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -100,6 +100,52 @@ fun PersonRow(
     }
 }
 
+/** Row of the address book that unfolds into the numbers and what can be done with them. */
+@Composable
+private fun ContactCard(
+    person: Person, numbers: List<Contact>, open: Boolean, first: Boolean, last: Boolean, afterOpen: Boolean, picked: Boolean?,
+    onClick: () -> Unit, onLongClick: () -> Unit, nav: Nav,
+) {
+    val context = LocalContext.current
+    // Asks which number to use when there are several.
+    var choose by remember { mutableStateOf<((String) -> Unit)?>(null) }
+    fun withNumber(action: (String) -> Boolean): Boolean {
+        if (numbers.size == 1) return action(numbers[0].number)
+        choose = { action(it) }
+        return false
+    }
+    val reachable = numbers.isNotEmpty()
+    val swipes = reachable && picked == null
+    val shift = if (picked != null) 34.dp else 0.dp
+    PreviewRow(
+        person.name, open, first, last, afterOpen, height = 60.dp, titleStart = 74.dp + shift, openTitleStart = 80.dp,
+        onCall = { withNumber { nav.dial(it, false) } }.takeIf { swipes },
+        onMessage = { withNumber { sendMessage(context, it); true } }.takeIf { swipes },
+        onClick = onClick, onLongClick = onLongClick,
+        leading = { progress ->
+            Row(Modifier.padding(start = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (picked != null) Checkbox(picked, null, Modifier.padding(end = 14.dp))
+                Box(Modifier.graphicsLayer {
+                    scaleX = 1 + 0.16f * progress()
+                    scaleY = scaleX
+                    transformOrigin = TransformOrigin(0f, 0.5f)
+                }) { Avatar(person.name, person.photo) }
+            }
+        },
+        trailing = {},
+    ) { line ->
+        numbers.forEachIndexed { i, it -> PreviewText("${it.label} ${formatNumber(it.number)}", 80.dp, line(minOf(i, 2)), strong = true) }
+        PreviewActions(
+            line(3), onCall = { withNumber { nav.dial(it, false) }; Unit }.takeIf { reachable },
+            onMessage = { withNumber { sendMessage(context, it); true } }, onVideo = { withNumber { nav.video(it); true } },
+            onInfo = { nav.go(Screen.Person, person.path) },
+        )
+    }
+    choose?.let { action ->
+        ChoiceDialog(person.name, numbers.map { "${it.label}  ${formatNumber(it.number)}" to { action(it.number) } }) { choose = null }
+    }
+}
+
 @Composable
 private fun ShortcutRow(icon: ImageVector, color: Color, label: Int, onClick: () -> Unit) = Section(Modifier.padding(top = 20.dp)) {
     ItemRow(stringResource(label), onClick = onClick, leading = {
@@ -133,7 +179,9 @@ fun ContactsScreen(people: List<Person>, contacts: List<Contact>, profile: Perso
     }
     BackHandler(selected != null) { selected = null }
     fun toggle(id: Long) { selected = selected.orEmpty().let { if (id in it) it - id else it + id } }
-    fun open(person: Person) = if (selected != null) toggle(person.id) else nav.go(Screen.Person, person.path)
+    // Key of the unfolded row; a favourite is listed twice, so its id alone would open both.
+    var expanded by rememberSaveable { mutableStateOf<String?>(null) }
+    val numbers = remember(contacts) { contacts.groupBy { it.id } }
     val scan = rememberLauncherForActivityResult(ScanContract()) { result -> result.contents?.let { openCard(context, it, nav) } }
 
     Column(Modifier.fillMaxSize()) {
@@ -151,9 +199,10 @@ fun ContactsScreen(people: List<Person>, contacts: List<Contact>, profile: Perso
                 R.string.settings to { nav.go(Screen.Settings, "") },
             ),
             icons = {
-                TopIcon(Icons.Outlined.Add, stringResource(R.string.create_contact)) { addContact(context, "") }
-                TopIcon(Icons.Outlined.Search, stringResource(R.string.search)) { nav.go(Screen.Search, "") }
+                TopIcon(icon(R.drawable.ic_add), stringResource(R.string.create_contact)) { addContact(context, "") }
+                TopIcon(icon(R.drawable.ic_search), stringResource(R.string.search)) { nav.go(Screen.Search, "") }
             },
+            toTop = nav.toTop,
             label = remember(stops) { { index: Int -> stops.lastOrNull { it.start <= index && it.letter != STAR }?.letter?.toString().orEmpty() } },
             modifier = Modifier.weight(1f),
             scroller = { visible, onDrag -> if (sections.size > 1) LetterRail(list, stops, visible, onDrag) },
@@ -181,7 +230,14 @@ fun ContactsScreen(people: List<Person>, contacts: List<Contact>, profile: Perso
                 if (place == null && selected == null) Column {
                     val favorites = people.filter { it.starred }
                     if (favorites.isNotEmpty()) SectionTitle(stringResource(R.string.favorites))
-                    favorites.forEachIndexed { i, person -> PersonRow(person, i == 0, i == favorites.lastIndex) { open(person) } }
+                    favorites.forEachIndexed { i, person ->
+                        val key = "favorite ${person.id}"
+                        ContactCard(
+                            person, numbers[person.id].orEmpty(), expanded == key, i == 0, i == favorites.lastIndex,
+                            afterOpen = i > 0 && expanded == "favorite ${favorites[i - 1].id}", picked = null,
+                            onClick = { expanded = if (expanded == key) null else key }, onLongClick = { toggle(person.id) }, nav,
+                        )
+                    }
                     ShortcutRow(Icons.Filled.Star, Color(0xFFFFB347), if (favorites.isEmpty()) R.string.add_favorites else R.string.edit_favorites) {
                         nav.go(Screen.Favorites, "")
                     }
@@ -193,7 +249,13 @@ fun ContactsScreen(people: List<Person>, contacts: List<Contact>, profile: Perso
                 item(key = "$letter", contentType = "letter") { SectionTitle("$letter") }
                 items(group.size, key = { group[it].id }, contentType = { "person" }) { i ->
                     val person = group[i]
-                    PersonRow(person, i == 0, i == group.lastIndex, selected?.contains(person.id), { toggle(person.id) }) { open(person) }
+                    val key = "${person.id}"
+                    ContactCard(
+                        person, numbers[person.id].orEmpty(), expanded == key && selected == null, i == 0, i == group.lastIndex,
+                        afterOpen = i > 0 && selected == null && expanded == "${group[i - 1].id}", picked = selected?.contains(person.id),
+                        onClick = { if (selected != null) toggle(person.id) else expanded = if (expanded == key) null else key },
+                        onLongClick = { toggle(person.id) }, nav,
+                    )
                 }
             }
         }
@@ -316,7 +378,7 @@ fun GroupsScreen(resumes: Int, nav: Nav) {
     val context = LocalContext.current
     var create by remember { mutableStateOf(false) }
     val groups = produceState<List<Group>?>(null, resumes) { value = withContext(Dispatchers.IO) { loadGroups(context) } }.value
-    Page(stringResource(R.string.groups), nav.back, { TopIcon(Icons.Outlined.Add, stringResource(R.string.create_group)) { create = true } }) {
+    Page(stringResource(R.string.groups), nav.back, { TopIcon(icon(R.drawable.ic_add), stringResource(R.string.create_group)) { create = true } }) {
         if (groups?.isEmpty() == true) EmptyText(R.string.no_groups)
         Section {
             groups?.forEachIndexed { i, group ->
@@ -472,7 +534,7 @@ fun ContactSettingsScreen(people: List<Person>, stores: Stores, nav: Nav) {
         Section {
             ItemRow(stringResource(R.string.import_contacts), onClick = { import.launch(arrayOf("text/*", "application/octet-stream")) })
             RowDivider()
-            ItemRow(stringResource(R.string.export_contacts), onClick = { export.launch("contatti.vcf") })
+            ItemRow(stringResource(R.string.export_contacts), onClick = { export.launch("${context.getString(R.string.contacts)}.vcf") })
             RowDivider()
             ItemRow(stringResource(R.string.merge_contacts), onClick = { nav.go(Screen.Duplicates, "") })
         }

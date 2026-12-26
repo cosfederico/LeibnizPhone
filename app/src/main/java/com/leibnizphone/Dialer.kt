@@ -12,6 +12,8 @@ import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,7 +21,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -30,22 +34,13 @@ import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.text.input.insert
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Label
-import androidx.compose.material.icons.automirrored.filled.Backspace
-import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material.icons.filled.Voicemail
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Search
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,12 +58,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.BaselineShift
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -91,7 +89,17 @@ fun DialerScreen(number: TextFieldState, contacts: List<Contact>, calls: List<Ca
     var tagFor by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(digits) { if (runCode(context, digits)) number.clearText() }
 
-    fun type(text: String) = number.edit { replace(selection.min, selection.max, text) }
+    val focus = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    // The cursor shows up with the first digit, or when the field is tapped.
+    fun type(text: String) {
+        number.edit { replace(selection.min, selection.max, text) }
+        focus.requestFocus()
+    }
+    fun placed() {
+        number.clearText()
+        focusManager.clearFocus()
+    }
     // From the menu a selected number must be extended, not replaced.
     fun append(text: String) = number.edit {
         selection = TextRange(selection.max)
@@ -110,18 +118,18 @@ fun DialerScreen(number: TextFieldState, contacts: List<Contact>, calls: List<Ca
             },
         ) {
             if (digits.isNotEmpty() && saved == null) {
-                TopIcon(Icons.Outlined.Add, stringResource(R.string.add_contact)) { addTo = digits }
-                TopIcon(Icons.AutoMirrored.Outlined.Label, stringResource(R.string.add_tag)) { tagFor = digits }
+                TopIcon(icon(R.drawable.ic_add), stringResource(R.string.add_contact)) { addTo = digits }
+                TopIcon(icon(R.drawable.ic_tag), stringResource(R.string.add_tag)) { tagFor = digits }
             }
-            TopIcon(Icons.Outlined.Search, stringResource(R.string.search)) { nav.go(Screen.Search, "") }
+            TopIcon(icon(R.drawable.ic_search), stringResource(R.string.search)) { nav.go(Screen.Search, "") }
         }
-        ContactList(matches, Modifier.weight(1f)) { if (nav.dial(it.number, true)) number.clearText() }
-        NumberField(number)
+        ContactList(matches, Modifier.weight(1f)) { if (nav.dial(it.number, true)) placed() }
+        NumberField(number, focus)
         Text(
             saved?.let { stringResource(R.string.saved_number, it) } ?: stores.tag(digits).takeIf { digits.isNotEmpty() }.orEmpty(),
-            Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 24.dp),
+            Modifier.fillMaxWidth().height(20.dp).padding(horizontal = 24.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 15.sp,
+            fontSize = 14.sp,
             textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -138,30 +146,27 @@ fun DialerScreen(number: TextFieldState, contacts: List<Contact>, calls: List<Ca
             }
         }) { type(it.toString()) }
         Row(
-            Modifier.fillMaxWidth().padding(start = KEYPAD_SIDE, end = KEYPAD_SIDE, top = 11.dp, bottom = 17.dp),
+            Modifier.fillMaxWidth().padding(start = KEYPAD_SIDE, end = KEYPAD_SIDE, top = 18.7.dp, bottom = 18.8.dp).height(65.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                if (digits.isNotEmpty()) Box(
-                    Modifier.size(46.dp).clip(CircleShape).background(Color.White).clickable { nav.video(digits) },
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Filled.Videocam, stringResource(R.string.video_call), Modifier.size(30.dp), tint = Color(0xFFFBBC04)) }
+                KeypadFade(digits.isNotEmpty()) { MeetButton { nav.video(digits) } }
             }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 Box(
                     // Still tappable when dimmed: dial() explains why the call is refused.
                     Modifier.size(65.dp).clip(CircleShape).background(if (blocked) Green.copy(alpha = 0.35f) else Green)
                         .clickable {
-                            if (digits.isNotEmpty()) { if (nav.dial(digits, false)) number.clearText() }
+                            if (digits.isNotEmpty()) { if (nav.dial(digits, false)) placed() }
                             // An empty keypad recalls the last number called.
                             else calls.firstOrNull { it.type == Calls.OUTGOING_TYPE }
                                 ?.let { number.setTextAndPlaceCursorAtEnd(dialable(it.number)) }
                         },
                     contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Filled.Call, stringResource(R.string.call), Modifier.size(40.dp), tint = Color.White) }
+                ) { Icon(icon(R.drawable.ic_handset), stringResource(R.string.call), tint = Color.White) }
             }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                if (digits.isNotEmpty()) BackspaceButton(number)
+                KeypadFade(digits.isNotEmpty()) { BackspaceButton(number) }
             }
         }
     }
@@ -201,10 +206,8 @@ private fun runCode(context: Context, digits: String): Boolean {
 /** The number being dialed: cursor, selection, cut, copy and paste, but no on-screen keyboard. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun NumberField(number: TextFieldState) {
-    val focus = remember { FocusRequester() }
+private fun NumberField(number: TextFieldState, focus: FocusRequester) {
     val label = stringResource(R.string.number)
-    LaunchedEffect(Unit) { focus.requestFocus() }
     Box {
         InterceptPlatformTextInput({ _, _ -> awaitCancellation() }) {
             BasicTextField(
@@ -220,26 +223,30 @@ private fun NumberField(number: TextFieldState) {
                 textStyle = TextStyle(
                     color = MaterialTheme.colorScheme.onBackground,
                     textAlign = TextAlign.Center,
-                    fontSize = when (number.text.length) { in 0..11 -> 42.sp; in 12..15 -> 33.sp; in 16..19 -> 26.sp; else -> 21.sp },
+                    fontFamily = PhoneFont,
+                    lineHeight = 50.5.sp, // height of the cursor
+                    baselineShift = BaselineShift(0.024f), // 1dp up, as in the stock app
+                    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+                    fontSize = when (number.text.length) { in 0..11 -> 43.sp; in 12..15 -> 33.sp; in 16..19 -> 26.sp; else -> 21.sp },
                 ),
                 cursorBrush = SolidColor(Green),
                 lineLimits = TextFieldLineLimits.SingleLine,
                 decorator = { field -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { field() } },
             )
         }
-        if (number.text.isEmpty()) PasteArea(number, Modifier.matchParentSize())
+        if (number.text.isEmpty()) PasteArea(number, focus, Modifier.matchParentSize())
     }
 }
 
 /** Long press on the empty field: the text field itself only shows its menu once there is something to select. */
 @Composable
-private fun PasteArea(number: TextFieldState, modifier: Modifier) {
+private fun PasteArea(number: TextFieldState, focus: FocusRequester, modifier: Modifier) {
     val context = LocalContext.current
     var open by remember { mutableStateOf(false) }
     val paste = stringResource(R.string.paste)
     val label = stringResource(R.string.number)
     Box(
-        modifier.semantics { contentDescription = label }.combinedClickable(interactionSource = null, indication = null, onLongClickLabel = paste, onLongClick = { open = true }) {},
+        modifier.semantics { contentDescription = label }.combinedClickable(interactionSource = null, indication = null, onLongClickLabel = paste, onLongClick = { open = true }) { focus.requestFocus() },
         contentAlignment = Alignment.TopCenter,
     ) {
         Box { // zero-sized, so the menu hangs from the centre
@@ -259,7 +266,8 @@ private fun PasteArea(number: TextFieldState, modifier: Modifier) {
 }
 
 private val KEY_ROWS = listOf("123", "456", "789", "*0#")
-private val KEYPAD_SIDE = 29.dp
+private val KEYPAD_SIDE = 28.5.dp
+private val KEY_HEIGHT = 76.dp
 private val LETTERS = mapOf(
     '2' to "ABC", '3' to "DEF", '4' to "GHI", '5' to "JKL", '6' to "MNO", '7' to "PQRS", '8' to "TUV", '9' to "WXYZ",
 )
@@ -279,6 +287,7 @@ fun Keypad(showSounds: Boolean, onLong: ((Char) -> Unit)? = null, onKey: (Char) 
         value = opened
         awaitDispose { opened?.release() }
     }
+    val highlight = FlatHighlight(MaterialTheme.colorScheme.onBackground, 0.173f)
     fun press(key: Char, action: (Char) -> Unit) {
         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         tones?.startTone("0123456789*#".indexOf(key), 120) // same order as ToneGenerator.TONE_DTMF_*
@@ -287,37 +296,44 @@ fun Keypad(showSounds: Boolean, onLong: ((Char) -> Unit)? = null, onKey: (Char) 
     Column(Modifier.padding(horizontal = KEYPAD_SIDE)) {
         for (row in KEY_ROWS) Row {
             for (key in row) {
-                // Digits sit at the same height in every cell; labels hang below them.
-                Column(
-                    Modifier.weight(1f).height(75.dp).combinedClickable(
-                        interactionSource = null,
-                        indication = ripple(bounded = false, radius = 38.dp),
-                        onLongClick = onLong?.let { { press(key, it) } },
-                    ) { press(key, onKey) }.padding(top = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                val touches = remember { MutableInteractionSource() }
+                val height = if (row == KEY_ROWS.last()) 69.dp else KEY_HEIGHT
+                val middle = height / 2
+                Box(
+                    Modifier.weight(1f).height(height).combinedClickable(
+                        touches, indication = null, onLongClick = onLong?.let { { press(key, it) } },
+                    ) { press(key, onKey) },
+                    contentAlignment = Alignment.TopCenter,
                 ) {
-                    Text(key.toString(), fontSize = 35.sp, lineHeight = 38.sp)
-                    if (key == '0') KeyLabel("+")
-                    if (showSounds) SOUNDS[key]?.let { KeyLabel(it) }
+                    // The round highlight is taller than the cell. All heights are measured on the stock app.
+                    Box(Modifier.align(Alignment.Center).requiredSize(79.3.dp).clip(CircleShape).indication(touches, highlight))
+                    val label = when {
+                        showSounds -> listOfNotNull("+".takeIf { key == '0' }, SOUNDS[key]).joinToString("  ")
+                        else -> LETTERS[key].orEmpty()
+                    }
+                    if (key == '*') Icon(icon(R.drawable.ic_star_key), "*", Modifier.padding(top = middle - 20.6.dp))
+                    else Text(
+                        "$key",
+                        Modifier.baselineAt(middle + when { key == '1' && !showSounds -> 6.4.dp; key == '0' -> 5.2.dp; key == '#' -> 4.4.dp; else -> 5.dp }),
+                        fontSize = 35.sp,
+                    )
+                    val grey = MaterialTheme.colorScheme.onSurfaceVariant
+                    if (label.isNotEmpty()) Text(label, Modifier.baselineAt(middle + 20.3.dp), fontSize = 12.sp, color = grey, maxLines = 1)
+                    else if (key == '0') Text("+", Modifier.baselineAt(middle + 25.9.dp), fontSize = 18.sp, color = grey)
                     else if (key == '1') Icon(
-                        Icons.Filled.Voicemail, stringResource(R.string.voicemail), Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    ) else LETTERS[key]?.let { KeyLabel(it) }
+                        icon(R.drawable.ic_voicemail), stringResource(R.string.voicemail), Modifier.padding(top = middle + 11.2.dp), tint = grey,
+                    )
                 }
             }
         }
     }
 }
 
-@Composable
-private fun KeyLabel(text: String) =
-    Text(text, fontSize = 13.sp, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-
 /** Tap deletes the selection or the digit before the cursor, long press clears everything. */
 @Composable
 private fun BackspaceButton(number: TextFieldState) {
     Icon(
-        Icons.AutoMirrored.Filled.Backspace,
+        icon(R.drawable.ic_backspace),
         stringResource(R.string.delete),
         Modifier.size(56.dp).clip(CircleShape)
             .combinedClickable(onLongClick = { number.clearText() }) {
@@ -326,7 +342,7 @@ private fun BackspaceButton(number: TextFieldState) {
                     else if (selection.min > 0) replace(selection.min - 1, selection.min, "")
                 }
             }
-            .padding(12.dp),
+            .wrapContentSize(),
     )
 }
 
