@@ -1,0 +1,14 @@
+.gradle/
+.idea/
+.kotlin/
+build/
+local.properties
+*.iml
+
+# Private notes, screenshots with real contacts, and local agent files
+/references/
+/Reference_prompt.md
+.archeus/
+.claude/
+/AGENTS.md
+/CLAUDE.md
