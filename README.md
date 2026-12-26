@@ -40,7 +40,7 @@ With the Android SDK and a JDK 17 or later:
 ./gradlew testDebugUnitTest assembleRelease
 ```
 
-The release build is signed with the local debug key, so an APK you build yourself can't update one downloaded from here.
+Without the release key, the build is signed with your local debug key, so an APK you build yourself can't update one downloaded from here.
 
 ## License
 

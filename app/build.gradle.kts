@@ -15,14 +15,24 @@ android {
         versionName = "0.4"
     }
 
+    signingConfigs {
+        val keystore = providers.gradleProperty("leibnizphoneKeystore").orNull
+        if (keystore != null) create("release") {
+            storeFile = file(keystore)
+            storePassword = providers.gradleProperty("leibnizphoneKeystorePassword").get()
+            keyAlias = "leibnizphone"
+            keyPassword = storePassword
+        }
+    }
+
     buildTypes {
         // The build for daily use: Compose is several times slower in a debuggable app.
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            // Same key as the debug build, so either one updates the other without losing data.
-            signingConfig = signingConfigs.getByName("debug")
+            // The release key lives outside the repo; without it the build is signed with the local debug key.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 
