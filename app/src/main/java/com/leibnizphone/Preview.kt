@@ -3,6 +3,7 @@ package com.leibnizphone
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.IndicationNodeFactory
@@ -66,6 +67,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterIsInstance
@@ -230,36 +232,39 @@ fun MeetButton(onClick: () -> Unit) = Box(Modifier.size(44.dp).clip(CircleShape)
 private fun SwipeActions(onCall: (() -> Boolean)?, onMessage: (() -> Boolean)?, content: @Composable () -> Unit) {
     val scope = rememberCoroutineScope()
     val view = LocalView.current
-    val slide = remember { Animatable(0f) }
+    // Set directly while dragging: moves applied from coroutines could land after the release and stop the way back.
+    var slide by remember { mutableFloatStateOf(0f) }
+    var settling by remember { mutableStateOf<Job?>(null) }
+    suspend fun slideTo(target: Float, millis: Int) = animate(slide, target, animationSpec = tween(millis)) { value, _ -> slide = value }
     var width by remember { mutableFloatStateOf(1f) }
     // While an action runs, new swipes are ignored.
     var busy by remember { mutableStateOf(false) }
-    val side by remember { derivedStateOf { slide.value.compareTo(0f) } }
-    fun share() = abs(slide.value) / width
+    val side by remember { derivedStateOf { slide.compareTo(0f) } }
+    fun share() = abs(slide) / width
     val drag = rememberDraggableState { delta ->
         val before = share() >= TRIGGER
-        val to = (slide.value + delta).coerceIn(-width, width)
-        scope.launch { slide.snapTo(to) }
-        if (abs(to) / width >= TRIGGER != before) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        slide = (slide + delta).coerceIn(-width, width)
+        if (share() >= TRIGGER != before) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
     }
     val surface = MaterialTheme.colorScheme.surface
     Box(
         Modifier.onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }.clipToBounds().draggable(
             drag, Orientation.Horizontal, enabled = onCall != null && onMessage != null && !busy,
+            onDragStarted = { settling?.cancel() },
             onDragStopped = { velocity ->
-                val right = slide.value > 0
+                val right = slide > 0
                 val flung = abs(velocity) > 1800 && velocity > 0 == right && share() > 0.08f
                 if (share() < TRIGGER && !flung) {
-                    slide.animateTo(0f, tween(250))
+                    settling = scope.launch { slideTo(0f, 250) }
                     return@draggable
                 }
                 busy = true
                 // Outside the gesture's scope: disabling the drag cancels that one.
                 scope.launch {
-                    slide.animateTo(if (right) width else -width, tween(200))
+                    slideTo(if (right) width else -width, 200)
                     val started = (if (right) onCall else onMessage)?.invoke() == true
                     if (started) delay(700) // the other screen covers this one before the row returns
-                    slide.animateTo(0f, tween(250))
+                    slideTo(0f, 250)
                     busy = false
                 }
             },
@@ -282,7 +287,7 @@ private fun SwipeActions(onCall: (() -> Boolean)?, onMessage: (() -> Boolean)?, 
         }
         // The row thins out as it moves, letting the color through.
         Box(
-            Modifier.offset { IntOffset(slide.value.roundToInt(), 0) }.graphicsLayer { alpha = if (side == 0) 1f else (1 - 2.1f * share()).coerceIn(0f, 1f) }
+            Modifier.offset { IntOffset(slide.roundToInt(), 0) }.graphicsLayer { alpha = if (side == 0) 1f else (1 - 2.1f * share()).coerceIn(0f, 1f) }
                 .drawBehind { if (side != 0) drawRect(surface) }
         ) { content() }
     }
