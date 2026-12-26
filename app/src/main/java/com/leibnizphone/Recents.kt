@@ -282,7 +282,7 @@ private fun CallRow(
     PreviewRow(
         if (group.size > 1) "$title (${group.size})" else title,
         open, first, last, afterOpen, height = 55.dp, titleStart = 53.dp, openTitleStart = 22.dp,
-        onCall = { nav.dial(call.number, false) }.takeIf { reachable && picked == null },
+        onCall = { nav.dial(call.number, true) }.takeIf { reachable && picked == null },
         onMessage = { sendMessage(context, call.number); true }.takeIf { reachable && picked == null },
         onClick = onClick, onLongClick = onLongClick,
         leading = { progress ->

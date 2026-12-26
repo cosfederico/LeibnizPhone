@@ -136,7 +136,7 @@
     <string name="default_app_off">Tap to use Leibniz Phone for incoming and ongoing calls</string>
     <string name="phonetic">Phonetic conversion</string>
     <string name="phonetic_only">Only call with the phonetic conversion</string>
-    <string name="phonetic_only_summary">Saved numbers can only be called by typing the code of the name</string>
+    <string name="phonetic_only_summary">Saved numbers can only be called by typing the code of the name, or by swiping</string>
     <string name="calls">Calls</string>
     <string name="system">System</string>
     <string name="block_numbers">Block numbers</string>

@@ -136,7 +136,7 @@
     <string name="default_app_off">Touchez pour utiliser Téléphone Leibniz pour les appels entrants et en cours</string>
     <string name="phonetic">Conversion phonétique</string>
     <string name="phonetic_only">Appeler uniquement par conversion phonétique</string>
-    <string name="phonetic_only_summary">Les numéros enregistrés ne s\'appellent qu\'en composant le code du nom</string>
+    <string name="phonetic_only_summary">Les numéros enregistrés ne s\'appellent qu\'en composant le code du nom ou en balayant</string>
     <string name="calls">Appels</string>
     <string name="system">Système</string>
     <string name="block_numbers">Bloquer des numéros</string>

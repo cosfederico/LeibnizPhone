@@ -119,7 +119,7 @@ private fun ContactCard(
     val shift = if (picked != null) 34.dp else 0.dp
     PreviewRow(
         person.name, open, first, last, afterOpen, height = 60.dp, titleStart = 74.dp + shift, openTitleStart = 80.dp,
-        onCall = { withNumber { nav.dial(it, false) } }.takeIf { swipes },
+        onCall = { withNumber { nav.dial(it, true) } }.takeIf { swipes },
         onMessage = { withNumber { sendMessage(context, it); true } }.takeIf { swipes },
         onClick = onClick, onLongClick = onLongClick,
         leading = { progress ->

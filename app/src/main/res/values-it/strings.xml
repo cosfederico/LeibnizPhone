@@ -136,7 +136,7 @@
     <string name="default_app_off">Tocca per usare Telefono Leibniz per le chiamate in arrivo e in corso</string>
     <string name="phonetic">Conversione fonetica</string>
     <string name="phonetic_only">Chiama solo con la conversione fonetica</string>
-    <string name="phonetic_only_summary">I numeri in rubrica si chiamano solo digitando il codice del nome</string>
+    <string name="phonetic_only_summary">I numeri in rubrica si chiamano solo digitando il codice del nome o scorrendo</string>
     <string name="calls">Chiamate</string>
     <string name="system">Sistema</string>
     <string name="block_numbers">Blocca numeri</string>

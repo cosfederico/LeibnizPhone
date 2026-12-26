@@ -133,7 +133,7 @@ class MainActivity : ComponentActivity() {
     private fun requestRole() =
         role.launch(getSystemService(RoleManager::class.java).createRequestRoleIntent(RoleManager.ROLE_DIALER))
 
-    /** Every call goes through here: a saved number can only be called from a phonetic match, unless turned off in settings. */
+    /** Every call goes through here: a saved number can only be called from a phonetic match or a swipe, unless turned off in settings. */
     private fun allowed(number: String, phonetic: Boolean): Boolean {
         if (number.isBlank()) return false
         if (!CALL_PERMISSIONS.all { granted(it) }) {
@@ -218,7 +218,7 @@ enum class Screen {
 class Nav(
     val go: (Screen, String) -> Unit,
     val back: () -> Unit,
-    /** Number, and whether it was found by its phonetic code; true if the call was placed. */
+    /** Number, and whether it may be called even if saved: found by its phonetic code, or swiped. True if the call was placed. */
     val dial: (String, Boolean) -> Boolean,
     val video: (String) -> Unit,
     val reload: () -> Unit,

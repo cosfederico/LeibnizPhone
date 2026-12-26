@@ -136,7 +136,7 @@
     <string name="default_app_off">Tippen, um Leibniz Telefon für eingehende und laufende Anrufe zu nutzen</string>
     <string name="phonetic">Phonetische Umwandlung</string>
     <string name="phonetic_only">Nur mit phonetischer Umwandlung anrufen</string>
-    <string name="phonetic_only_summary">Gespeicherte Nummern lassen sich nur über den Code des Namens anrufen</string>
+    <string name="phonetic_only_summary">Gespeicherte Nummern lassen sich nur über den Code des Namens oder per Wischen anrufen</string>
     <string name="calls">Anrufe</string>
     <string name="system">System</string>
     <string name="block_numbers">Nummern blockieren</string>

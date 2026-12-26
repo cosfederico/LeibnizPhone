@@ -251,10 +251,9 @@ private fun SwipeActions(onCall: (() -> Boolean)?, onMessage: (() -> Boolean)?, 
         Modifier.onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }.clipToBounds().draggable(
             drag, Orientation.Horizontal, enabled = onCall != null && onMessage != null && !busy,
             onDragStarted = { settling?.cancel() },
-            onDragStopped = { velocity ->
+            onDragStopped = {
                 val right = slide > 0
-                val flung = abs(velocity) > 1800 && velocity > 0 == right && share() > 0.08f
-                if (share() < TRIGGER && !flung) {
+                if (share() < TRIGGER) {
                     settling = scope.launch { slideTo(0f, 250) }
                     return@draggable
                 }
@@ -293,4 +292,4 @@ private fun SwipeActions(onCall: (() -> Boolean)?, onMessage: (() -> Boolean)?, 
     }
 }
 
-private const val TRIGGER = 0.3f // share of the width after which letting go starts the action
+private const val TRIGGER = 0.5f // share of the width after which letting go starts the action

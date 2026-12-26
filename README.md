@@ -16,7 +16,7 @@ Each consonant sound is a digit; vowels don't count, and double letters count on
 
 Typing `347` finds *Marco* and *Mirko*. Matching starts from any word of the name.
 
-By default, numbers saved in the contacts can **only** be called this way, so you learn the system by using it. A switch in the settings turns this off. Numbers that aren't saved are dialed normally.
+By default, numbers saved in the contacts can **only** be called this way, so you learn the system by using it. The one exception is swiping a row to call. A switch in the settings turns this off. Numbers that aren't saved are dialed normally.
 
 ## Features
 
